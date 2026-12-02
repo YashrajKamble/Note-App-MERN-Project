@@ -45,10 +45,10 @@ const Toast = ({ isShown, message, type, onclose }) => {
 };
 
 Toast.propTypes = {
-  isShown: PropTypes.func.isRequired,
-  message: PropTypes.func,
-  type: PropTypes.func.isRequired,
-  onclose: PropTypes.string.isRequired,
+  isShown: PropTypes.bool.isRequired,
+  message: PropTypes.string,
+  type: PropTypes.string,
+  onclose: PropTypes.func.isRequired,
 };
 
 export default Toast;

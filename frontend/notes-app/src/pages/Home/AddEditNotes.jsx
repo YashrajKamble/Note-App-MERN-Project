@@ -137,7 +137,12 @@ AddEditNotes.propTypes = {
   noteClose: PropTypes.func, // Optional if not used
   getAllnotes: PropTypes.func.isRequired,
   type: PropTypes.string.isRequired,
-  noteData: PropTypes.string.isRequired,
+  noteData: PropTypes.shape({
+    _id: PropTypes.string,
+    title: PropTypes.string,
+    content: PropTypes.string,
+    tags: PropTypes.arrayOf(PropTypes.string),
+  }),
 };
 
 export default AddEditNotes;

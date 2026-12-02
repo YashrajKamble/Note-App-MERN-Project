@@ -1,12 +1,22 @@
 require("dotenv").config();
 
-const config = require("./config.json");
+// Compatibility for legacy JWT dependencies on newer Node.js versions.
+const nodeBuffer = require("buffer");
+nodeBuffer.SlowBuffer ??= nodeBuffer.Buffer;
+
 const mongoose = require("mongoose");
 
 const User = require("./modals/user.modal");
 const Note = require("./modals/note.model");
 
-mongoose.connect(config.connectionString);
+const connectionString = process.env.MONGODB_URI;
+if (!connectionString) {
+    throw new Error("MONGODB_URI is required");
+}
+mongoose.connect(connectionString).catch((error) => {
+    console.error("MongoDB connection failed:", error.message);
+    process.exit(1);
+});
 
 const express = require("express");
 const cors = require("cors");
@@ -48,7 +58,8 @@ app.post("/create-account", async (req, res) => {
             .status(400)
             .json({ error: true, message: "Password is required" });
     }
-    const isUser = await User.findOne({ email: email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const isUser = await User.findOne({ email: normalizedEmail });
     if (isUser) {
         return res.json({
             error: true,
@@ -57,7 +68,7 @@ app.post("/create-account", async (req, res) => {
     }
     const user = new User({
         fullName,
-        email,
+        email: normalizedEmail,
         password,
     });
     await user.save();
@@ -91,13 +102,13 @@ app.post("/login", async (req, res) => {
         return res.status(400).json({ message: "Password is required" });
     }
 
-    const userInfo = await User.findOne({ email: email });
+    const userInfo = await User.findOne({ email: email.trim().toLowerCase() });
 
     if (!userInfo) {
         return res.status(400).json({ message: "User not found" });
     }
 
-    if (userInfo.email === email && userInfo.password === password) {
+    if (userInfo.password === password) {
         // --- UPDATED --- Sign only minimal fields into the JWT payload
         const accessToken = jwt.sign(
             { _id: userInfo._id, email: userInfo.email },
@@ -202,9 +213,9 @@ app.put("/edit-note/:noteId", authenticationToken, async (req, res) => {
                 .json({ error: true, message: "Note not found" });
         }
 
-        if (title) note.title = title;
-        if (content) note.content = content;
-        if (tags) note.tags = tags;
+        if (title !== undefined) note.title = title;
+        if (content !== undefined) note.content = content;
+        if (tags !== undefined) note.tags = tags;
         if (typeof isPinned === "boolean") note.isPinned = isPinned;
 
         await note.save();
@@ -273,6 +284,10 @@ app.put("/update-note-pinned/:noteId", authenticationToken, async (req, res) => 
     const { isPinned } = req.body;
     const user = req.user;
 
+    if (typeof isPinned !== "boolean") {
+        return res.status(400).json({ error: true, message: "isPinned must be a boolean" });
+    }
+
     try {
         const note = await Note.findOne({ _id: noteId, userId: user._id });
 
@@ -312,11 +327,12 @@ app.get("/search-notes/", authenticationToken, async (req, res) => {
         });
     }
     try {
+        const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const matchingNotes = await Note.find({
             userId: user._id,
             $or: [
-                { title: { $regex: new RegExp(query, "i") } },
-                { content: { $regex: new RegExp(query, "i") } },
+                { title: { $regex: new RegExp(escapedQuery, "i") } },
+                { content: { $regex: new RegExp(escapedQuery, "i") } },
             ],
         });
         return res.json({
